@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Stitch IPTV</string>
+    <string name="tagline">IPTV Player by Techhelperz</string>
+    <string name="search_hint">Search channels, movies, series…</string>
+    <string name="version">Version 1.0.0</string>
+    <string name="about_text">Stitch IPTV is a free IPTV player by Techhelperz.\n\n• Add your own M3U link/file, Xtream Codes or MAC (Stalker) portal\n• Live TV, Movies and Series with categories and search\n• EPG programme guide (now / next) where available\n• Favorites, recently watched and resume playback\n• Works on phone, tablet, Android TV and Fire TV\n• Backup and restore your playlists\n\nStitch IPTV is a player only. It does not provide, host or sell any TV channels, movies or subscriptions, and no paid content is included. No playlist or channels are built in — you add your own source. You are responsible for the playlists you add and must have the right to watch that content.\n\nJoin our Telegram channel for apps, updates and tech tips in Malayalam.</string>
+</resources>
