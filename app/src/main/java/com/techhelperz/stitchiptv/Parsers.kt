@@ -51,6 +51,7 @@ object Parsers {
         var group: String? = null
         var logo: String? = null
         var tvgId: String? = null
+        var vlcHeaders: String? = null
 
         fun attr(line: String, key: String): String? =
             Regex("""$key="([^"]*)"""").find(line)?.groupValues?.getOrNull(1)
@@ -68,6 +69,21 @@ object Parsers {
                         epgUrl = found.split(",").first().trim()
                     }
                 }
+                line.startsWith("#EXTVLCOPT:") -> {
+                    val opt = line.removePrefix("#EXTVLCOPT:").trim()
+                    val eq = opt.indexOf('=')
+                    if (eq > 0) {
+                        val key = when (opt.substring(0, eq).trim().lowercase()) {
+                            "http-user-agent" -> "User-Agent"
+                            "http-referrer", "http-referer" -> "Referer"
+                            else -> null
+                        }
+                        if (key != null) {
+                            val pair = "$key=${opt.substring(eq + 1).trim()}"
+                            vlcHeaders = vlcHeaders?.let { "$it&$pair" } ?: pair
+                        }
+                    }
+                }
                 line.startsWith("#EXTINF") -> {
                     group = attr(line, "group-title")
                     logo = attr(line, "tvg-logo")
@@ -80,7 +96,8 @@ object Parsers {
                     entries.add(
                         Entry(
                             name = entryName,
-                            url = line,
+                            url = if (vlcHeaders.isNullOrBlank()) line
+                                else "$line|$vlcHeaders",
                             logo = logo,
                             category = category,
                             section = classify(entryName, category, line),
@@ -89,6 +106,7 @@ object Parsers {
                         )
                     )
                     name = null; group = null; logo = null; tvgId = null
+                    vlcHeaders = null
                 }
             }
         }

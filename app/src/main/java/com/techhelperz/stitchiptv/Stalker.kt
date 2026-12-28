@@ -137,6 +137,25 @@ object Stalker {
         )
     }
 
+    /**
+     * Headers the stream server expects for MAC-portal playback. Ministra
+     * stream servers commonly reject the default ExoPlayer user-agent and
+     * check the MAC cookie, so the player must send the same MAG identity
+     * used for handshake/create_link.
+     */
+    fun playbackHeaders(playlist: Playlist): Map<String, String> {
+        val cookies = mapOf(
+            "mac" to playlist.mac.trim(),
+            "stb_lang" to "en",
+            "timezone" to "Europe/London"
+        )
+        return mapOf(
+            "User-Agent" to MAG_USER_AGENT,
+            "X-User-Agent" to "Model: MAG250; Link: WiFi",
+            "Cookie" to cookies.entries.joinToString("; ") { (k, v) -> "$k=${enc(v)}" }
+        )
+    }
+
     // ---- Session / handshake -------------------------------------------------
 
     private fun cacheKey(playlist: Playlist): String =
@@ -508,7 +527,19 @@ object Stalker {
         }
         if (raw.isBlank()) return null
         // Responses look like "ffmpeg http://..." or "auto http://...".
-        return extractUrl(raw) ?: raw.trim().takeIf { it.contains("://") }
+        extractUrl(raw)?.let { return it }
+        val trimmed = raw.trim()
+            .removePrefix("ffmpeg ").removePrefix("auto ").trim()
+        // Some portals return a path relative to the portal host.
+        if (trimmed.startsWith("/")) {
+            val root = runCatching {
+                val u = URL(session.endpoint)
+                "${u.protocol}://${u.host}" +
+                    if (u.port > 0) ":${u.port}" else ""
+            }.getOrNull()
+            if (root != null) return root + trimmed.substringBefore(' ')
+        }
+        return trimmed.takeIf { it.contains("://") }
     }
 
     /** Extracts the first http(s) URL from a portal command string. */

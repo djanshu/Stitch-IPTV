@@ -34,7 +34,10 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlin.math.abs
@@ -76,6 +79,7 @@ class PlayerActivity : AppCompatActivity() {
     private var retryCount = 0
     private var triedTsFallback = false
     private var currentUrl: String = ""
+    private lateinit var httpFactory: DefaultHttpDataSource.Factory
 
     // Pinch-to-zoom state, applied to the PlayerView content frame so the
     // controller UI itself does not scale (same approach as TH Player).
@@ -136,7 +140,22 @@ class PlayerActivity : AppCompatActivity() {
         // Rotation makes no sense on a TV; hide it there (never crash).
         if (isTv) findViewById<Button>(R.id.rotateButton).visibility = View.GONE
 
-        player = ExoPlayer.Builder(this).build()
+        // IPTV stream servers routinely reject ExoPlayer's default
+        // user-agent and redirect http->https; match Helperz TV's proven
+        // data-source setup (browser UA, cross-protocol redirects).
+        httpFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent(Store.DEFAULT_USER_AGENT)
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(30_000)
+        player = ExoPlayer.Builder(this)
+            .setRenderersFactory(
+                DefaultRenderersFactory(this).setEnableDecoderFallback(true)
+            )
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(this).setDataSourceFactory(httpFactory)
+            )
+            .build()
         playerView.player = player
         player.repeatMode = Player.REPEAT_MODE_OFF
         player.addListener(playerListener)
@@ -164,10 +183,18 @@ class PlayerActivity : AppCompatActivity() {
 
         override fun onPlayerError(error: PlaybackException) {
             buffering.visibility = View.GONE
-            // Xtream live HLS sometimes fails where plain .ts works: try once.
-            if (isLive && !triedTsFallback && currentUrl.endsWith(".m3u8")) {
+            // Live HLS sometimes fails where plain .ts works (and the
+            // reverse on MAC portals): try the other container once.
+            val pathOnly = currentUrl.substringBefore('|').substringBefore('?')
+            if (isLive && !triedTsFallback &&
+                (pathOnly.endsWith(".m3u8") || pathOnly.endsWith(".ts"))
+            ) {
                 triedTsFallback = true
-                currentUrl = currentUrl.removeSuffix(".m3u8") + ".ts"
+                currentUrl = if (pathOnly.endsWith(".m3u8")) {
+                    currentUrl.replaceFirst(".m3u8", ".ts")
+                } else {
+                    currentUrl.replaceFirst(".ts", ".m3u8")
+                }
                 showIndicator("Reconnecting…")
                 startPlayback(currentUrl, resume = false)
                 return
@@ -185,10 +212,15 @@ class PlayerActivity : AppCompatActivity() {
                 handler.postDelayed(runnable, delay)
                 return
             }
+            val cause = generateSequence(error.cause) { it.cause }
+                .firstOrNull { it.message?.contains("HTTP") == true }
+                ?.message
             errorText.text = "Could not play this " +
                 (if (isLive) "channel" else "video") +
-                ".\nThe stream may be offline or the link may have expired." +
-                "\n(${error.errorCodeName})"
+                ".\nThe stream may be offline, blocked, or the link " +
+                "may have expired. Try again or pick another item." +
+                "\n(${error.errorCodeName}" +
+                (cause?.let { " — $it" } ?: "") + ")"
             errorBox.visibility = View.VISIBLE
             findViewById<Button>(R.id.retryButton).requestFocus()
         }
@@ -212,8 +244,34 @@ class PlayerActivity : AppCompatActivity() {
         errorBox.visibility = View.GONE
         buffering.visibility = View.VISIBLE
         player.setWakeMode(if (isLive) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
+        // M3U pipe headers: url|User-Agent=...&Referer=...
+        val pipeIndex = url.indexOf('|')
+        val streamUrl = if (pipeIndex >= 0) url.substring(0, pipeIndex) else url
+        val headers = LinkedHashMap<String, String>()
+        // MAC portal streams need the MAG identity (UA + MAC cookie).
+        val playlist = Store.playlists().firstOrNull { it.id == current.playlistId }
+            ?: Store.activePlaylist()
+        if (playlist?.isStalker == true) headers.putAll(Stalker.playbackHeaders(playlist))
+        if (pipeIndex >= 0) {
+            url.substring(pipeIndex + 1).split('&').forEach { pair ->
+                val eq = pair.indexOf('=')
+                if (eq > 0) {
+                    headers[pair.substring(0, eq).trim()] =
+                        pair.substring(eq + 1).trim()
+                }
+            }
+        }
+        httpFactory.setDefaultRequestProperties(headers)
+        val lowerPath = streamUrl.lowercase().substringBefore('?')
+        val mime = when {
+            lowerPath.endsWith(".m3u8") -> MimeTypes.APPLICATION_M3U8
+            lowerPath.endsWith(".mpd") -> MimeTypes.APPLICATION_MPD
+            lowerPath.endsWith(".ts") -> MimeTypes.VIDEO_MP2T
+            else -> null
+        }
         val mediaItem = MediaItem.Builder()
-            .setUri(Uri.parse(url))
+            .setUri(Uri.parse(streamUrl))
+            .apply { if (mime != null) setMimeType(mime) }
             .setMediaId(current.key())
             .setMediaMetadata(
                 androidx.media3.common.MediaMetadata.Builder()
