@@ -278,6 +278,23 @@ object Store {
         get() = prefs.getBoolean("background_play", false)
         set(value) = prefs.edit().putBoolean("background_play", value).apply()
 
+
+    var importVod: Boolean
+        get() = prefs.getBoolean("import_vod", true)
+        set(value) = prefs.edit().putBoolean("import_vod", value).apply()
+    var autoUpdate: Boolean
+        get() = prefs.getBoolean("auto_update", true)
+        set(value) = prefs.edit().putBoolean("auto_update", value).apply()
+    var hardwareDecoder: Boolean
+        get() = prefs.getBoolean("hw_decoder", true)
+        set(value) = prefs.edit().putBoolean("hw_decoder", value).apply()
+    var matchFrameRate: Boolean
+        get() = prefs.getBoolean("match_frame_rate", false)
+        set(value) = prefs.edit().putBoolean("match_frame_rate", value).apply()
+    var parentalPin: Boolean
+        get() = prefs.getBoolean("parental_pin", false)
+        set(value) = prefs.edit().putBoolean("parental_pin", value).apply()
+
     // ---- Backup / restore --------------------------------------------------
 
     fun exportBackup(): String = JSONObject()

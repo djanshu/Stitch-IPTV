@@ -2,17 +2,17 @@
 <resources>
     <!-- Dark, premium TV-style theme. TH branding: deep navy + orange. -->
     <style name="Theme.StitchIPTV" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">#3EC6E0</item>
+        <item name="colorPrimary">#4CD6FB</item>
         <item name="colorOnPrimary">#FFFFFF</item>
         <item name="colorSecondary">#1E88E5</item>
         <item name="colorSurface">#11161F</item>
         <item name="colorOnSurface">#FFFFFF</item>
-        <item name="android:windowBackground">#070B12</item>
-        <item name="android:statusBarColor">#070B12</item>
-        <item name="android:navigationBarColor">#070B12</item>
+        <item name="android:windowBackground">#05080E</item>
+        <item name="android:statusBarColor">#05080E</item>
+        <item name="android:navigationBarColor">#05080E</item>
     </style>
     <style name="Theme.StitchIPTV.Player" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">#3EC6E0</item>
+        <item name="colorPrimary">#4CD6FB</item>
         <item name="android:statusBarColor">#000000</item>
         <item name="android:navigationBarColor">#000000</item>
         <item name="android:windowBackground">#000000</item>

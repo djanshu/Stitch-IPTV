@@ -1,46 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_margin="5dp"
-    android:background="@drawable/bg_card"
-    android:focusable="true"
-    android:orientation="vertical"
-    android:padding="10dp">
-
-    <ImageView
-        android:id="@+id/logo"
-        android:layout_width="match_parent"
-        android:layout_height="84dp"
-        android:background="@drawable/bg_logo"
-        android:contentDescription="@null"
-        android:scaleType="fitCenter" />
-
-    <TextView
-        android:id="@+id/name"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:ellipsize="end"
-        android:maxLines="2"
-        android:textColor="#FFFFFF"
-        android:textSize="15sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/fav"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:textColor="#3EC6E0"
-        android:textSize="14sp" />
-
-    <TextView
-        android:id="@+id/subtitle"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:ellipsize="end"
-        android:maxLines="2"
-        android:textColor="#8B98A8"
-        android:textSize="12sp" />
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:layout_margin="6dp" android:background="@drawable/bg_card"
+    android:focusable="true" android:orientation="vertical">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="190dp">
+        <ImageView android:id="@+id/logo" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:background="@drawable/bg_poster" android:contentDescription="@null" android:scaleType="centerCrop" />
+        <TextView android:id="@+id/quality" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="top|start" android:layout_margin="10dp" android:background="@drawable/bg_badge"
+            android:paddingStart="8dp" android:paddingTop="3dp" android:paddingEnd="8dp" android:paddingBottom="3dp"
+            android:textColor="#4CD6FB" android:textSize="12sp" android:textStyle="bold" android:visibility="gone" />
+        <TextView android:id="@+id/rating" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="top|end" android:layout_margin="10dp" android:background="@drawable/bg_badge"
+            android:paddingStart="8dp" android:paddingTop="3dp" android:paddingEnd="8dp" android:paddingBottom="3dp"
+            android:textColor="#FEA619" android:textSize="12sp" android:textStyle="bold" android:visibility="gone" />
+        <TextView android:id="@+id/fav" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end" android:layout_margin="8dp"
+            android:textColor="#4CD6FB" android:textSize="18sp" />
+    </FrameLayout>
+    <TextView android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginStart="14dp" android:layout_marginTop="12dp" android:layout_marginEnd="14dp"
+        android:ellipsize="end" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" />
+    <TextView android:id="@+id/subtitle" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginStart="14dp" android:layout_marginTop="3dp" android:layout_marginEnd="14dp" android:layout_marginBottom="14dp"
+        android:ellipsize="end" android:maxLines="1" android:textColor="#9AA5B1" android:textSize="13sp" />
 </LinearLayout>

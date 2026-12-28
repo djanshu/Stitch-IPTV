@@ -12,7 +12,10 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,7 +33,8 @@ import java.util.UUID
  */
 class MainActivity : AppCompatActivity() {
 
-    private enum class Tab { LIVE, MOVIES, SERIES, FAVORITES, RECENT }
+    private enum class Tab { LIVE, GUIDE, MOVIES, SERIES, FAVORITES, RECENT }
+    private enum class SourceType { XTREAM, MAC, M3U, FILE }
 
     private lateinit var listView: RecyclerView
     private lateinit var categoryView: RecyclerView
@@ -38,7 +42,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var emptyView: TextView
     private lateinit var loadingView: ProgressBar
     private lateinit var playlistNameView: TextView
-    private lateinit var viewButton: Button
+    private lateinit var titleView: TextView
+    private lateinit var sectionTitleView: TextView
+    private lateinit var sectionCountView: TextView
+    private var sourceType: SourceType = SourceType.XTREAM
+    private var editingPlaylist: Playlist? = null
+    private var heroEntry: Entry? = null
     private lateinit var categoryAdapter: CategoryAdapter
     private lateinit var entryAdapter: EntryAdapter
 
@@ -135,7 +144,9 @@ class MainActivity : AppCompatActivity() {
         emptyView = findViewById(R.id.empty)
         loadingView = findViewById(R.id.loading)
         playlistNameView = findViewById(R.id.playlistName)
-        viewButton = findViewById(R.id.viewButton)
+        titleView = findViewById(R.id.screenTitle)
+        sectionTitleView = findViewById(R.id.sectionTitle)
+        sectionCountView = findViewById(R.id.sectionCount)
 
         tab = when (Store.defaultSection) {
             Section.LIVE -> Tab.LIVE
@@ -153,24 +164,23 @@ class MainActivity : AppCompatActivity() {
 
         setupEntryList()
 
-        findViewById<Button>(R.id.tabLive).setOnClickListener { selectTab(Tab.LIVE) }
-        findViewById<Button>(R.id.tabMovies).setOnClickListener { selectTab(Tab.MOVIES) }
-        findViewById<Button>(R.id.tabSeries).setOnClickListener { selectTab(Tab.SERIES) }
-        findViewById<Button>(R.id.tabFavorites)
-            .setOnClickListener { selectTab(Tab.FAVORITES) }
-        findViewById<Button>(R.id.tabRecent).setOnClickListener { selectTab(Tab.RECENT) }
-        findViewById<Button>(R.id.playlistsButton)
-            .setOnClickListener { showPlaylistsDialog() }
-        findViewById<Button>(R.id.refreshButton).setOnClickListener {
-            loadActivePlaylist(forceRefresh = true)
+        findViewById<View>(R.id.tabLive).setOnClickListener { selectTab(Tab.LIVE) }
+        findViewById<View>(R.id.tabGuide).setOnClickListener { selectTab(Tab.GUIDE) }
+        findViewById<View>(R.id.tabMovies).setOnClickListener { selectTab(Tab.MOVIES) }
+        findViewById<View>(R.id.tabSeries).setOnClickListener { selectTab(Tab.SERIES) }
+        findViewById<ImageButton>(R.id.searchButton).setOnClickListener {
+            val search = findViewById<EditText>(R.id.search)
+            search.visibility = if (search.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            if (search.visibility == View.VISIBLE) search.requestFocus()
         }
-        findViewById<Button>(R.id.settingsButton)
-            .setOnClickListener { showSettingsDialog() }
-        viewButton.setOnClickListener {
-            Store.gridView = !Store.gridView
-            setupEntryList()
-            applyFilter()
+        findViewById<ImageButton>(R.id.filterButton).setOnClickListener { showFilterMenu() }
+        findViewById<ImageButton>(R.id.settingsButton)
+            .setOnClickListener { showSettingsPanel() }
+        findViewById<View>(R.id.heroCard).setOnClickListener {
+            heroEntry?.let { onEntryClicked(it, 0) }
         }
+        setupAddPanel()
+        setupSettingsPanel()
 
         findViewById<EditText>(R.id.search).addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) {
@@ -202,8 +212,7 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
     private fun setupEntryList() {
-        val grid = Store.gridView
-        viewButton.text = if (grid) "Grid" else "List"
+        val grid = Store.gridView && tab != Tab.GUIDE
         listView.layoutManager = if (grid) {
             val widthDp = resources.configuration.screenWidthDp
             GridLayoutManager(this, (widthDp / 180).coerceIn(2, 6))
@@ -234,22 +243,65 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateTabSelection() {
-        findViewById<Button>(R.id.tabLive).isSelected = tab == Tab.LIVE
-        findViewById<Button>(R.id.tabMovies).isSelected = tab == Tab.MOVIES
-        findViewById<Button>(R.id.tabSeries).isSelected = tab == Tab.SERIES
-        findViewById<Button>(R.id.tabFavorites).isSelected = tab == Tab.FAVORITES
-        findViewById<Button>(R.id.tabRecent).isSelected = tab == Tab.RECENT
+        fun mark(id: Int, on: Boolean) {
+            val nav = findViewById<LinearLayout>(id)
+            nav.isSelected = on
+            for (i in 0 until nav.childCount) nav.getChildAt(i).isSelected = on
+        }
+        mark(R.id.tabLive, tab == Tab.LIVE || tab == Tab.FAVORITES || tab == Tab.RECENT)
+        mark(R.id.tabGuide, tab == Tab.GUIDE)
+        mark(R.id.tabMovies, tab == Tab.MOVIES)
+        mark(R.id.tabSeries, tab == Tab.SERIES)
+        titleView.text = when (tab) {
+            Tab.LIVE -> "Live TV"
+            Tab.GUIDE -> "TV Guide"
+            Tab.MOVIES -> "VOD Movies"
+            Tab.SERIES -> "Series"
+            Tab.FAVORITES -> "Favorites"
+            Tab.RECENT -> "Recently Watched"
+        }
+        sectionTitleView.text = when (tab) {
+            Tab.MOVIES -> "Recently Added"
+            Tab.SERIES -> "All Series"
+            Tab.GUIDE -> "Programme Guide"
+            Tab.FAVORITES -> "Your Favorites"
+            Tab.RECENT -> "Recently Watched"
+            Tab.LIVE -> "Live Channels"
+        }
+    }
+
+    private fun showFilterMenu() {
+        val options = arrayOf(
+            "★  Favorites", "◷  Recently Watched", "＋  Add IPTV Source",
+            "▦  Playlists", "⟳  Refresh Playlist",
+            "View: ${if (Store.gridView) "Grid" else "List"} (tap to switch)"
+        )
+        AlertDialog.Builder(this).setTitle("Filter & More")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> selectTab(Tab.FAVORITES)
+                    1 -> selectTab(Tab.RECENT)
+                    2 -> showAddPanel(null)
+                    3 -> showPlaylistsDialog()
+                    4 -> loadActivePlaylist(forceRefresh = true)
+                    5 -> {
+                        Store.gridView = !Store.gridView
+                        setupEntryList(); applyFilter()
+                    }
+                }
+            }.setNegativeButton("Close", null).show()
     }
 
     private fun tabEntries(): List<Entry> = when (tab) {
-        Tab.LIVE -> entries.filter { it.section == Section.LIVE }
-        Tab.MOVIES -> entries.filter { it.section == Section.MOVIES }
-        Tab.SERIES -> entries.filter { it.section == Section.SERIES }
+        Tab.MOVIES, Tab.SERIES -> if (!Store.importVod) emptyList() else
+            entries.filter { it.section == if (tab == Tab.MOVIES) Section.MOVIES else Section.SERIES }
+        Tab.LIVE, Tab.GUIDE -> entries.filter { it.section == Section.LIVE }
         Tab.FAVORITES -> Store.favorites()
         Tab.RECENT -> Store.recents()
     }
 
     private fun applyFilter() {
+        setupEntryList()
         val source = tabEntries()
         val categories = listOf(ALL) + source.map { it.category }.distinct().sorted()
         if (selectedCategory !in categories) selectedCategory = ALL
@@ -275,14 +327,324 @@ class MainActivity : AppCompatActivity() {
             tab == Tab.SERIES ->
                 "No series in this playlist.\nAdd your own M3U / Xtream playlist from Playlists."
             Store.playlists().isEmpty() ->
-                "Welcome to Stitch IPTV 👋\n\nNo playlist added yet.\nTap Playlists and add your own source:\nM3U Link, M3U File, Xtream Codes or MAC Portal."
+                "Welcome to Stitch IPTV 👋\n\nNo playlist added yet.\nTap the filter icon → Add IPTV Source:\nM3U Link, M3U File, Xtream Codes or MAC Portal."
             else -> "No channels loaded.\nCheck your internet and tap Refresh."
         }
         val playlist = Store.activePlaylist()
-        playlistNameView.text = playlist?.name ?: getString(R.string.tagline)
+        val tabCount = tabEntries().size
+        playlistNameView.text = if (playlist == null) getString(R.string.tagline)
+            else "${playlist.name}  •  ${"%,d".format(tabCount)} titles"
+        sectionCountView.text = "${"%,d".format(displayed.size)} titles"
+        updateHero()
         if (loadingView.visibility != View.VISIBLE) {
             statusView.text = "${displayed.size} item(s) • long-press = favorite"
         }
+    }
+
+
+    private fun updateHero() {
+        val section = findViewById<View>(R.id.continueSection)
+        val recent = Store.recents().firstOrNull {
+            it.section != Section.LIVE && it.url.isNotBlank()
+        }
+        if (recent == null || tab == Tab.LIVE || tab == Tab.GUIDE) {
+            section.visibility = View.GONE
+            heroEntry = null
+            return
+        }
+        heroEntry = recent
+        section.visibility = View.VISIBLE
+        findViewById<TextView>(R.id.heroTitle).text = recent.name
+        val resumeMs = Store.resumePosition(recent)
+        val watchedMin = resumeMs / 60000
+        findViewById<TextView>(R.id.continueLeft).text =
+            if (watchedMin > 0) "${watchedMin}m watched" else ""
+        findViewById<TextView>(R.id.heroMeta).text =
+            listOfNotNull(yearOf(recent.name), recent.category,
+                if (watchedMin > 0) "${watchedMin}m watched" else null)
+                .joinToString("  •  ")
+        val q = qualityOf(recent.name)
+        val badge = findViewById<TextView>(R.id.heroQuality)
+        badge.text = q ?: ""
+        badge.visibility = if (q == null) View.GONE else View.VISIBLE
+        ImageLoader.load(recent.logo, findViewById<ImageView>(R.id.heroImage))
+        val progress = findViewById<View>(R.id.heroProgress)
+        progress.post {
+            val parent = progress.parent as View
+            val fraction = if (resumeMs > 0) 0.55f else 0.08f
+            progress.layoutParams = progress.layoutParams.apply {
+                width = (parent.width * fraction).toInt().coerceAtLeast(24)
+            }
+        }
+    }
+
+    // ---- Panels ------------------------------------------------------------
+
+    private fun showPanel(id: Int) {
+        listOf(R.id.mainPanel, R.id.addPanel, R.id.settingsPanel).forEach {
+            findViewById<View>(it).visibility = if (it == id) View.VISIBLE else View.GONE
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (findViewById<View>(R.id.mainPanel).visibility != View.VISIBLE) {
+            showPanel(R.id.mainPanel)
+        } else {
+            @Suppress("DEPRECATION") super.onBackPressed()
+        }
+    }
+
+    private fun setupAddPanel() {
+        findViewById<ImageButton>(R.id.addBack).setOnClickListener { showPanel(R.id.mainPanel) }
+        findViewById<View>(R.id.typeXtream).setOnClickListener { selectSourceType(SourceType.XTREAM) }
+        findViewById<View>(R.id.typeMac).setOnClickListener { selectSourceType(SourceType.MAC) }
+        findViewById<View>(R.id.typeM3u).setOnClickListener { selectSourceType(SourceType.M3U) }
+        findViewById<View>(R.id.typeFile).setOnClickListener { selectSourceType(SourceType.FILE) }
+        val toggle = findViewById<Switch>(R.id.importToggle)
+        toggle.isChecked = Store.importVod
+        toggle.setOnCheckedChangeListener { _, on -> Store.importVod = on }
+        findViewById<Button>(R.id.connectButton).setOnClickListener { connectSource() }
+        selectSourceType(SourceType.XTREAM)
+    }
+
+    private fun selectSourceType(type: SourceType) {
+        sourceType = type
+        fun mark(id: Int, subId: Int, on: Boolean) {
+            findViewById<View>(id).isSelected = on
+            findViewById<TextView>(subId).setTextColor(
+                if (on) 0xFF4CD6FB.toInt() else 0xFF9AA5B1.toInt()
+            )
+        }
+        mark(R.id.typeXtream, R.id.typeXtreamSub, type == SourceType.XTREAM)
+        mark(R.id.typeMac, R.id.typeMacSub, type == SourceType.MAC)
+        mark(R.id.typeM3u, R.id.typeM3uSub, type == SourceType.M3U)
+        mark(R.id.typeFile, R.id.typeFileSub, type == SourceType.FILE)
+        fun field(id: Int, label: String?, hint: String = "") {
+            findViewById<View>(id).visibility = if (label == null) View.GONE else View.VISIBLE
+            val labelView = findViewById<TextView>(
+                resources.getIdentifier(
+                    resources.getResourceEntryName(id) + "Label", "id", packageName
+                )
+            )
+            labelView.visibility = if (label == null) View.GONE else View.VISIBLE
+            if (label != null) labelView.text = label
+            if (hint.isNotEmpty()) findViewById<EditText>(id).hint = hint
+        }
+        when (type) {
+            SourceType.XTREAM -> {
+                field(R.id.fieldName, "Provider Name")
+                field(R.id.fieldUrl, "Server URL", "http://portal.example.com:8080")
+                field(R.id.fieldUser, "Username")
+                field(R.id.fieldPass, "Password")
+            }
+            SourceType.MAC -> {
+                field(R.id.fieldName, "Provider Name")
+                field(R.id.fieldUrl, "Portal URL", "http://portal.example.com:8080/c/")
+                field(R.id.fieldUser, "MAC Address", "00:1A:79:XX:XX:XX")
+                field(R.id.fieldPass, null)
+            }
+            SourceType.M3U -> {
+                field(R.id.fieldName, "Provider Name")
+                field(R.id.fieldUrl, "M3U Link", "https://example.com/playlist.m3u")
+                field(R.id.fieldUser, "EPG URL (optional)", "https://example.com/epg.xml")
+                field(R.id.fieldPass, null)
+            }
+            SourceType.FILE -> {
+                field(R.id.fieldName, "Provider Name")
+                field(R.id.fieldUrl, null)
+                field(R.id.fieldUser, null)
+                field(R.id.fieldPass, null)
+            }
+        }
+        findViewById<Button>(R.id.connectButton).text =
+            if (type == SourceType.FILE) "⟳   Choose M3U File" else "⟳   Connect & Sync Playlist"
+    }
+
+    private fun showAddPanel(existing: Playlist?) {
+        editingPlaylist = existing
+        findViewById<EditText>(R.id.fieldName).setText(existing?.name ?: "")
+        findViewById<EditText>(R.id.fieldUrl).setText(existing?.url ?: "")
+        findViewById<EditText>(R.id.fieldUser).setText(
+            when {
+                existing == null -> ""
+                existing.isStalker -> existing.mac
+                existing.isXtream -> existing.username
+                else -> existing.epgUrl
+            }
+        )
+        findViewById<EditText>(R.id.fieldPass).setText(existing?.password ?: "")
+        selectSourceType(
+            when {
+                existing == null -> SourceType.XTREAM
+                existing.isXtream -> SourceType.XTREAM
+                existing.isStalker -> SourceType.MAC
+                existing.url.startsWith("file://") -> SourceType.FILE
+                else -> SourceType.M3U
+            }
+        )
+        showPanel(R.id.addPanel)
+    }
+
+    private fun connectSource() {
+        val name = findViewById<EditText>(R.id.fieldName).text.toString().trim()
+        val url = findViewById<EditText>(R.id.fieldUrl).text.toString().trim()
+        val user = findViewById<EditText>(R.id.fieldUser).text.toString().trim()
+        val pass = findViewById<EditText>(R.id.fieldPass).text.toString()
+        val existing = editingPlaylist
+        when (sourceType) {
+            SourceType.FILE -> {
+                showPanel(R.id.mainPanel)
+                m3uFileLauncher.launch(arrayOf("*/*"))
+            }
+            SourceType.XTREAM -> {
+                if (url.isBlank() || user.isBlank() || pass.isBlank()) {
+                    toast("Enter server, username and password"); return
+                }
+                showPanel(R.id.mainPanel)
+                saveAndLoadPlaylist(
+                    Playlist(
+                        id = existing?.id ?: UUID.randomUUID().toString(),
+                        name = name.ifBlank { "Xtream" }, type = "xtream",
+                        url = Parsers.xtreamBase(url), username = user, password = pass,
+                        epgUrl = existing?.epgUrl ?: ""
+                    ), isNew = existing == null
+                )
+            }
+            SourceType.MAC -> {
+                if (url.isBlank() || user.isBlank()) {
+                    toast("Enter portal URL and MAC address"); return
+                }
+                showPanel(R.id.mainPanel)
+                saveAndLoadPlaylist(
+                    Playlist(
+                        id = existing?.id ?: UUID.randomUUID().toString(),
+                        name = name.ifBlank { "MAC Portal" }, type = "stalker",
+                        url = url, mac = user.uppercase(),
+                        epgUrl = existing?.epgUrl ?: ""
+                    ), isNew = existing == null
+                )
+            }
+            SourceType.M3U -> {
+                if (url.isBlank()) { toast("Enter the M3U URL"); return }
+                showPanel(R.id.mainPanel)
+                saveAndLoadPlaylist(
+                    Playlist(
+                        id = existing?.id ?: UUID.randomUUID().toString(),
+                        name = name.ifBlank { "My Playlist" }, type = "m3u",
+                        url = url, epgUrl = user
+                    ), isNew = existing == null
+                )
+            }
+        }
+    }
+
+    private fun setupSettingsPanel() {
+        findViewById<ImageButton>(R.id.settingsBack)
+            .setOnClickListener { showPanel(R.id.mainPanel) }
+        findViewById<ImageButton>(R.id.profileEdit).setOnClickListener { showAboutDialog() }
+        findViewById<Button>(R.id.manageButton).setOnClickListener { showPlaylistsDialog() }
+        findViewById<View>(R.id.backupRow).setOnClickListener {
+            AlertDialog.Builder(this).setTitle("Configuration Backup")
+                .setItems(arrayOf("Export backup", "Import backup")) { _, which ->
+                    if (which == 0) exportLauncher.launch("stitch-iptv-backup.json")
+                    else importLauncher.launch(arrayOf("application/json", "*/*"))
+                }.setNegativeButton("Close", null).show()
+        }
+        fun bind(id: Int, get: () -> Boolean, set: (Boolean) -> Unit) {
+            val sw = findViewById<Switch>(id)
+            sw.isChecked = get()
+            sw.setOnCheckedChangeListener { _, on -> set(on) }
+        }
+        bind(R.id.autoUpdateToggle, { Store.autoUpdate }) { Store.autoUpdate = it }
+        bind(R.id.hwToggle, { Store.hardwareDecoder }) { Store.hardwareDecoder = it }
+        bind(R.id.pipToggle, { Store.backgroundPlay }) { Store.backgroundPlay = it }
+        bind(R.id.frameToggle, { Store.matchFrameRate }) { Store.matchFrameRate = it }
+        bind(R.id.pinToggle, { Store.parentalPin }) { Store.parentalPin = it }
+        findViewById<View>(R.id.clearCacheRow).setOnClickListener {
+            Store.clearCache()
+            findViewById<TextView>(R.id.cacheSize).text = "${Store.cacheSizeKb()} KB"
+            toast("Cache cleared")
+        }
+        findViewById<Button>(R.id.signOutButton).setOnClickListener {
+            AlertDialog.Builder(this).setTitle("Remove all playlists?")
+                .setMessage("All playlists will be removed from this device.")
+                .setPositiveButton("Remove All") { _, _ ->
+                    Store.savePlaylists(emptyList())
+                    entries = emptyList()
+                    showPanel(R.id.mainPanel)
+                    loadActivePlaylist(forceRefresh = false)
+                    toast("Playlists removed")
+                }.setNegativeButton("Cancel", null).show()
+        }
+        buildSocialRows()
+    }
+
+    private fun showSettingsPanel() {
+        val playlist = Store.activePlaylist()
+        findViewById<TextView>(R.id.providerName).text =
+            playlist?.let { "${it.name} Server" } ?: "No provider added"
+        val live = entries.count { it.section == Section.LIVE }
+        val vod = entries.count { it.section != Section.LIVE }
+        findViewById<TextView>(R.id.providerMeta).text = if (playlist == null)
+            "Add your own source to get started"
+            else "$live Live  •  ${"%,d".format(vod)} VOD  •  Synced"
+        findViewById<TextView>(R.id.cacheSize).text = "${Store.cacheSizeKb()} KB"
+        showPanel(R.id.settingsPanel)
+    }
+
+    private fun buildSocialRows() {
+        val socials = listOf(
+            "▶  YouTube" to ("@TECHHELPERZ" to "https://youtube.com/@TECHHELPERZ"),
+            "📸  Instagram" to ("@tech_helperz" to "https://instagram.com/tech_helperz"),
+            "👍  Facebook" to ("Techhelperz" to "https://facebook.com/techhelperz.2026"),
+            "🎵  TikTok" to ("@techelp" to "https://tiktok.com/@techelp"),
+            "✈️  Telegram" to ("ടെക് മലയാളം" to "https://t.me/techmalayalamz"),
+            "🌐  Website" to ("techhelperz" to "https://website.techhelperz.workers.dev")
+        )
+        val container = findViewById<LinearLayout>(R.id.socialList)
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        socials.forEach { (label, pair) ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                isFocusable = true
+                setPadding(0, dp(14), 0, dp(14))
+                setOnClickListener {
+                    runCatching {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pair.second)))
+                    }.onFailure { toast("Could not open link") }
+                }
+            }
+            row.addView(TextView(this).apply {
+                text = label
+                setTextColor(0xFFFFFFFF.toInt())
+                textSize = 16f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            })
+            row.addView(TextView(this).apply {
+                text = pair.first
+                setTextColor(0xFF9AA5B1.toInt())
+                textSize = 14f
+            })
+            container.addView(row)
+        }
+        val disclaimer = TextView(this).apply {
+            text = "Disclaimer"
+            setTextColor(0xFF4CD6FB.toInt())
+            textSize = 15f
+            isFocusable = true
+            setPadding(0, dp(14), 0, dp(14))
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Stitch IPTV")
+                    .setMessage(getString(R.string.about_text))
+                    .setPositiveButton("Close", null).show()
+            }
+        }
+        container.addView(disclaimer)
     }
 
     // ---- Loading -----------------------------------------------------------
@@ -460,7 +822,7 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("Playlists")
             .setItems(labels) { _, which -> showPlaylistActions(playlists[which]) }
-            .setPositiveButton("Add Source") { _, _ -> showAddSourceDialog() }
+            .setPositiveButton("Add Source") { _, _ -> showAddPanel(null) }
             .setNegativeButton("Close", null)
             .show()
     }
@@ -532,13 +894,7 @@ class MainActivity : AppCompatActivity() {
                         Store.setActivePlaylistId(playlist.id)
                         loadActivePlaylist(forceRefresh = true)
                     }
-                    2 -> if (playlist.isXtream) {
-                        showAddXtreamDialog(playlist)
-                    } else if (playlist.isStalker) {
-                        showAddStalkerDialog(playlist)
-                    } else {
-                        showAddM3uDialog(playlist)
-                    }
+                    2 -> showAddPanel(playlist)
                     3 -> confirmRemovePlaylist(playlist)
                 }
             }

@@ -61,6 +61,8 @@ class EntryAdapter(
         val name: TextView = view.findViewById(R.id.name)
         val subtitle: TextView = view.findViewById(R.id.subtitle)
         val fav: TextView = view.findViewById(R.id.fav)
+        val quality: TextView = view.findViewById(R.id.quality)
+        val rating: TextView = view.findViewById(R.id.rating)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
@@ -73,8 +75,14 @@ class EntryAdapter(
         val entry = items[position]
         holder.name.text = entry.name
         val epg = if (entry.section == Section.LIVE) EpgStore.line(entry) else null
-        holder.subtitle.text = epg ?: entry.category
+        holder.subtitle.text = epg ?: listOfNotNull(yearOf(entry.name), entry.category).distinct().joinToString("  •  ")
         holder.fav.text = if (isFavorite(entry)) "★" else ""
+        val q = qualityOf(entry.name)
+        holder.quality.text = q ?: ""
+        holder.quality.visibility = if (q == null) View.GONE else View.VISIBLE
+        val r = ratingOf(entry)
+        holder.rating.text = r ?: ""
+        holder.rating.visibility = if (r == null) View.GONE else View.VISIBLE
         ImageLoader.load(entry.logo, holder.logo)
         holder.itemView.setOnClickListener { onClick(entry, holder.bindingAdapterPosition) }
         holder.itemView.setOnLongClickListener {
@@ -85,3 +93,24 @@ class EntryAdapter(
 
     override fun getItemCount(): Int = items.size
 }
+
+fun qualityOf(name: String): String? {
+    val n = name.uppercase()
+    return when {
+        "4K" in n || "UHD" in n -> "4K"
+        "1080" in n || "FHD" in n -> "1080p"
+        "720" in n -> "720p"
+        Regex("\\bHD\\b").containsMatchIn(n) -> "HD"
+        else -> null
+    }
+}
+
+fun ratingOf(entry: Entry): String? {
+    val plot = entry.plot ?: return null
+    val m = Regex("(?:rating|imdb)\\D{0,6}([0-9](?:\\.[0-9])?)", RegexOption.IGNORE_CASE)
+        .find(plot) ?: return null
+    return m.groupValues[1]
+}
+
+fun yearOf(name: String): String? =
+    Regex("\\b(19|20)\\d{2}\\b").find(name)?.value
