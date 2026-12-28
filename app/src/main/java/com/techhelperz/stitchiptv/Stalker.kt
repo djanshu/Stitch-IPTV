@@ -380,7 +380,7 @@ object Stalker {
                     tvgId = stringOf(obj, "xmltv_id"),
                     seriesId = "",
                     plot = "",
-                    playlistId = playlist.id, "id"),
+                    playlistId = playlist.id,
                     // archive playback needs create_link archive params,
                     // so no catchupSource template is offered here.
                 )
@@ -465,7 +465,7 @@ object Stalker {
                         seriesId = "",
                         plot = stringOf(obj, "description")
                             .ifBlank { stringOf(obj, "plot") },
-                        playlistId = playlist.id, "id"),
+                        playlistId = playlist.id,
                     )
                 )
                 collected++
